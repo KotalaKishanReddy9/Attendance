@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance Manager (Subject Wise)</title>
+    <style>
+        :root {
+            --primary: #D32F2F;
+            --secondary: #2c3e50;
+            --bg: #f4f6f8;
+            --card: #ffffff;
+            --text: #333;
+            --success: #2e7d32;
+            --warning: #f57c00;
+            --danger: #c62828;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding-bottom: 50px; }
+
+        /* HEADER & FILE MENU */
+        header { background: var(--card); border-bottom: 4px solid var(--primary); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .logo-area h1 { margin: 0; font-size: 1.2rem; color: var(--primary); }
+        
+        .file-controls { display: flex; gap: 10px; }
+        
+        .btn-file {
+            padding: 8px 15px; font-size: 0.85rem; border: 1px solid #ccc; 
+            border-radius: 4px; background: #fff; cursor: pointer; display: flex; align-items: center; gap: 5px;
+            transition: all 0.2s;
+        }
+        .btn-file:hover { background: #eee; border-color: #aaa; }
+        .btn-save { color: var(--success); border-color: var(--success); }
+        .btn-save:hover { background: #e8f5e9; }
+
+        /* DASHBOARD */
+        .container { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+        
+        .stats-card {
+            background: var(--card); padding: 2rem; border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05); text-align: center; margin-bottom: 2rem;
+        }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-top: 1.5rem; }
+        .stat-item { background: #f8f9fa; padding: 10px; border-radius: 8px; }
+        .stat-num { font-size: 1.5rem; font-weight: bold; display: block; }
+        .stat-label { font-size: 0.8rem; color: #666; }
+
+        /* SUBJECT BREAKDOWN */
+        .subject-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 15px;
+            margin-bottom: 2rem;
+        }
+
+        .subject-card {
+            background: var(--card);
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border-left: 5px solid #ddd;
+            position: relative;
+        }
+
+        .subject-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        .subject-code { font-weight: bold; font-size: 1.1rem; color: var(--secondary); }
+        .subject-name { font-size: 0.8rem; color: #777; display: block; margin-top: 2px; }
+        
+        .subject-percent { font-size: 1.4rem; font-weight: 800; color: #555; }
+        
+        .progress-bar-bg { height: 6px; background: #eee; border-radius: 3px; overflow: hidden; margin: 10px 0; }
+        .progress-bar-fill { height: 100%; background: #ccc; width: 0%; transition: width 0.5s ease; }
+
+        .subject-stats-mini { font-size: 0.8rem; color: #666; display: flex; justify-content: space-between; }
+
+
+        /* SCHEDULE LIST */
+        .schedule-section { background: var(--card); border-radius: 12px; padding: 1.5rem; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .section-header { display: flex; justify-content: space-between; margin-bottom: 1rem; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        
+        .class-item {
+            display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; border-bottom: 1px solid #f0f0f0;
+        }
+        .class-info h4 { margin: 0; color: var(--secondary); }
+        .class-info p { margin: 4px 0 0; font-size: 0.85rem; color: #777; }
+
+        .btn-check {
+            padding: 8px 16px; border: 2px solid #ddd; background: white; border-radius: 6px; 
+            cursor: pointer; font-weight: bold; color: #ccc; margin-left: 5px;
+        }
+        .btn-check.present.active { background: var(--success); border-color: var(--success); color: white; }
+        .btn-check.absent.active { background: var(--danger); border-color: var(--danger); color: white; }
+
+        #fileInput { display: none; } /* Hidden file input */
+        
+        .notification {
+            position: fixed; bottom: 20px; right: 20px; background: #333; color: #fff; 
+            padding: 10px 20px; border-radius: 5px; opacity: 0; transition: opacity 0.5s; pointer-events: none; z-index: 999;
+        }
+        
+        @media (max-width: 600px) {
+            .stats-grid { grid-template-columns: 1fr 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo-area">
+        <h1>Attendance</h1>
+        <span style="font-size: 0.8rem; color: #666;">Local File Database Mode</span>
+    </div>
+    <div class="file-controls">
+        <input type="file" id="fileInput" accept=".json">
+        <button class="btn-file" onclick="document.getElementById('fileInput').click()">📂 Load DB</button>
+        <button class="btn-file btn-save" onclick="saveToJSON()">💾 Save DB</button>
+    </div>
+</header>
+
+<div class="container">
+    
+    <div class="stats-card">
+        <h2 id="overallPercent" style="font-size: 3rem; margin: 0; color: var(--secondary);">0%</h2>
+        <span id="statusText" style="padding: 5px 10px; border-radius: 15px; font-size: 0.9rem; background: #eee;">No Data Yet</span>
+        
+        <div class="stats-grid">
+            <div class="stat-item"><span class="stat-num" id="totalClasses">0</span><span class="stat-label">Total Hrs</span></div>
+            <div class="stat-item"><span class="stat-num" id="totalAttended" style="color: var(--success)">0</span><span class="stat-label">Attended</span></div>
+            <div class="stat-item"><span class="stat-num" id="totalMissed" style="color: var(--danger)">0</span><span class="stat-label">Missed</span></div>
+            <div class="stat-item"><span class="stat-num" id="safeBunks">0</span><span class="stat-label">Safe Bunks</span></div>
+        </div>
+    </div>
+
+    <h3 style="margin-bottom: 15px; color: var(--secondary);">Subject Breakdown</h3>
+    <div id="subjectGrid" class="subject-grid">
+        <p style="color:#777; width:100%;">Mark attendance to see subject stats.</p>
+    </div>
+
+    <div class="schedule-section">
+        <div class="section-header">
+            <h3 style="margin:0;">Today's Classes</h3>
+            <input type="date" id="datePicker" style="padding:5px; border:1px solid #ccc; border-radius:4px;">
+        </div>
+        <div id="classList">
+            </div>
+    </div>
+</div>
+
+<div id="notification" class="notification">File Saved!</div>
+
+<script>
+    // --- DATABASE CONFIGURATION ---
+    const subjectsDB = {
+        "CTT": "Calculus & Transf. Tech", 
+        "PC": "Physics for Computing", 
+        "EP": "English for Prof.",
+        "CTT LAB": "Calculus Lab", 
+        "STEP": "STEP", 
+        "AGT": "AGT", 
+        "PC LAB": "Physics Lab",
+        "DLD": "Digital Logic Design", 
+        "EP LAB": "English Lab", 
+        "PSTJ": "Problem Solving Java (PT-4)",
+        "DT": "Design Thinking", 
+        "DT LAB": "Design Thinking Lab"
+    };
+
+    const schedule = {
+        1: [ {c:"CTT",h:1,t:"09:00"}, {c:"PC",h:1,t:"10:30"}, {c:"EP",h:1,t:"11:30"}, {c:"CTT LAB",h:2,t:"13:45"}, {c:"STEP",h:1,t:"15:45"} ],
+        2: [ {c:"AGT",h:1,t:"09:00"}, {c:"PC LAB",h:2,t:"10:30"}, {c:"CTT",h:1,t:"13:45"}, {c:"DLD",h:1,t:"14:45"}, {c:"EP",h:1,t:"15:45"} ],
+        3: [ {c:"DLD",h:1,t:"09:00"}, {c:"EP LAB",h:2,t:"10:30"}, {c:"PSTJ",h:3,t:"13:45"} ],
+        4: [ {c:"CTT",h:1,t:"09:00"}, {c:"PC",h:1,t:"10:30"}, {c:"DLD",h:1,t:"11:30"}, {c:"PSTJ",h:3,t:"13:45"} ],
+        5: [ {c:"PC",h:1,t:"09:00"}, {c:"DT",h:1,t:"10:30"}, {c:"CTT",h:1,t:"11:30"}, {c:"DT LAB",h:2,t:"13:45"}, {c:"DLD",h:1,t:"15:45"} ],
+        6: [], 0: []
+    };
+
+    // --- APP STATE ---
+    let attendanceData = {}; 
+
+    // Initialize
+    document.getElementById('datePicker').valueAsDate = new Date();
+    document.getElementById('datePicker').addEventListener('change', renderSchedule);
+    document.getElementById('fileInput').addEventListener('change', loadFromJSON);
+    
+    // Try to load from browser memory first (Convenience)
+    const localSave = localStorage.getItem('mbu_db_backup');
+    if(localSave) {
+        attendanceData = JSON.parse(localSave);
+        updateStats();
+    }
+    renderSchedule();
+
+    // --- CORE LOGIC ---
+    function renderSchedule() {
+        const dateVal = document.getElementById('datePicker').value;
+        const dayIdx = new Date(dateVal).getDay();
+        const list = document.getElementById('classList');
+        list.innerHTML = "";
+
+        const classes = schedule[dayIdx] || [];
+        if(classes.length === 0) {
+            list.innerHTML = `<p style="text-align:center; padding:20px; color:#888">No classes today! 🎉</p>`;
+            return;
+        }
+
+        classes.forEach((cls, idx) => {
+            const uid = `${dateVal}_${idx}`;
+            const state = attendanceData[uid]; 
+            
+            list.innerHTML += `
+                <div class="class-item">
+                    <div class="class-info">
+                        <h4>${cls.c} <span style="font-size:0.8rem; font-weight:normal">(${subjectsDB[cls.c]})</span></h4>
+                        <p>Time: ${cls.t} • Hours: ${cls.h}</p>
+                    </div>
+                    <div>
+                        <button class="btn-check present ${state==='P'?'active':''}" onclick="mark('${uid}','P',${cls.h})">P</button>
+                        <button class="btn-check absent ${state==='A'?'active':''}" onclick="mark('${uid}','A',${cls.h})">A</button>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    function mark(uid, status, hours) {
+        if(attendanceData[uid] === status) delete attendanceData[uid]; 
+        else attendanceData[uid] = status;
+
+        localStorage.setItem('mbu_db_backup', JSON.stringify(attendanceData));
+        renderSchedule();
+        updateStats();
+    }
+
+    function updateStats() {
+        let total = 0, attended = 0;
+        let subStats = {};
+
+        // Initialize Subject Stats objects
+        for (let code in subjectsDB) {
+            subStats[code] = { total: 0, attended: 0, name: subjectsDB[code] };
+        }
+
+        // Calculate totals based on Data History
+        Object.keys(attendanceData).forEach(uid => {
+            const [dateStr, idx] = uid.split('_');
+            const dayIdx = new Date(dateStr).getDay();
+            
+            // Safety check in case schedule changed
+            if (schedule[dayIdx] && schedule[dayIdx][idx]) {
+                const cls = schedule[dayIdx][idx]; 
+                const h = cls.h;
+                
+                // Update Overall
+                total += h;
+                if(attendanceData[uid] === 'P') attended += h;
+
+                // Update Subject Specific
+                if(subStats[cls.c]) {
+                    subStats[cls.c].total += h;
+                    if(attendanceData[uid] === 'P') subStats[cls.c].attended += h;
+                }
+            }
+        });
+
+        // 1. UPDATE OVERALL UI
+        const percent = total===0 ? 100 : (attended/total)*100;
+        document.getElementById('overallPercent').innerText = Math.round(percent) + "%";
+        document.getElementById('totalClasses').innerText = total;
+        document.getElementById('totalAttended').innerText = attended;
+        document.getElementById('totalMissed').innerText = total - attended;
+        
+        const statusEl = document.getElementById('statusText');
+        if(percent < 75) {
+            statusEl.innerText = "⚠️ Critical Warning";
+            statusEl.style.background = "#ffebee"; statusEl.style.color = "#c62828";
+            document.getElementById('overallPercent').style.color = "#c62828";
+        } else {
+            statusEl.innerText = "✅ Safe Zone";
+            statusEl.style.background = "#e8f5e9"; statusEl.style.color = "#2e7d32";
+            document.getElementById('overallPercent').style.color = "#2e7d32";
+        }
+
+        const buffer = (attended - (0.75 * total)) / 0.75;
+        document.getElementById('safeBunks').innerText = buffer > 0 ? Math.floor(buffer) : 0;
+
+        // 2. UPDATE SUBJECT GRID UI
+        const grid = document.getElementById('subjectGrid');
+        grid.innerHTML = "";
+
+        // Sort: Warning subjects first, then alphabetical
+        const sortedKeys = Object.keys(subStats).sort((a,b) => {
+            // Calculate percents for sort
+            const pA = subStats[a].total===0 ? 100 : (subStats[a].attended/subStats[a].total)*100;
+            const pB = subStats[b].total===0 ? 100 : (subStats[b].attended/subStats[b].total)*100;
+            return pA - pB; // Low attendance first
+        });
+
+        let hasData = false;
+
+        sortedKeys.forEach(code => {
+            const s = subStats[code];
+            if(s.total === 0) return; // Skip subjects with no classes yet
+            hasData = true;
+
+            const subPercent = (s.attended / s.total) * 100;
+            const isDanger = subPercent < 75;
+            const color = isDanger ? 'var(--danger)' : 'var(--success)';
+            const barColor = isDanger ? '#ef5350' : '#66bb6a';
+            
+            grid.innerHTML += `
+                <div class="subject-card" style="border-left-color: ${color}">
+                    <div class="subject-header">
+                        <div>
+                            <span class="subject-code">${code}</span>
+                            <span class="subject-name">${s.name}</span>
+                        </div>
+                        <span class="subject-percent" style="color:${color}">${Math.round(subPercent)}%</span>
+                    </div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" style="width:${subPercent}%; background:${barColor}"></div>
+                    </div>
+                    <div class="subject-stats-mini">
+                        <span>attended: <b>${s.attended}/${s.total}</b> hrs</span>
+                        <span>missed: <b style="color:${isDanger?'red':'#666'}">${s.total - s.attended}</b></span>
+                    </div>
+                </div>
+            `;
+        });
+
+        if(!hasData) {
+            grid.innerHTML = `<p style="color:#999; grid-column: 1/-1; text-align:center;">No attendance marked yet. Start by marking today's classes below!</p>`;
+        }
+    }
+
+    // --- FILE SYSTEM "DATABASE" FUNCTIONS ---
+    function saveToJSON() {
+        const jsonStr = JSON.stringify(attendanceData, null, 2);
+        const blob = new Blob([jsonStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = "attendance_db.json"; 
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showNotification("Database Saved to Downloads!");
+    }
+
+    function loadFromJSON(event) {
+        const file = event.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                attendanceData = JSON.parse(e.target.result);
+                localStorage.setItem('mbu_db_backup', JSON.stringify(attendanceData));
+                updateStats();
+                renderSchedule();
+                showNotification("Database Loaded Successfully!");
+            } catch(err) {
+                alert("Error loading file. Invalid JSON.");
+            }
+        };
+        reader.readAsText(file);
+    }
+    
+    function showNotification(msg) {
+        const n = document.getElementById('notification');
+        n.innerText = msg;
+        n.style.opacity = '1';
+        setTimeout(() => n.style.opacity = '0', 3000);
+    }
+</script>
+
+</body>
+</html>
